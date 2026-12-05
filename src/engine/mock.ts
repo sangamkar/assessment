@@ -58,6 +58,8 @@ export interface MockRun {
   startedAt: number;
   /** Ladder level each domain starts at (2 = late Kindergarten). */
   startLevel: number;
+  /** Challenge mock: no domain drops below this ladder level (3 = Early Grade 1). */
+  floor?: number;
   answers: MockAnswer[];
 }
 
@@ -70,6 +72,8 @@ export interface MockDomainResult {
   total: number;
   /** He reached the hardest questions the app has for this domain, so his true level may be higher. */
   ceiling: boolean;
+  /** Hardest ladder level he answered correctly in this domain (-1 when none). */
+  hardestCorrect?: number;
   freshCorrect?: number;
   freshTotal?: number;
   repeated?: number;
@@ -87,6 +91,8 @@ export interface MockResult {
   practice: string[];
   repeated?: number;
   untracked?: number;
+  /** Taken as a challenge mock (Grade 1 and up). */
+  challenge?: boolean;
 }
 
 export const ladderOf = (grade: Grade, d: Difficulty) => GRADES.indexOf(grade) * 3 + (d - 1);
@@ -116,7 +122,7 @@ export function domainLevel(run: MockRun, strand: string): number {
     .filter((a) => a.strand === strand)
     .forEach((a, i) => {
       const step = i < 2 ? 2 : 1;
-      level = Math.max(0, Math.min(LADDER_MAX, level + (a.correct ? step : -step)));
+      level = Math.max(run.floor ?? 0, Math.min(LADDER_MAX, level + (a.correct ? step : -step)));
     });
   return level;
 }
@@ -225,7 +231,7 @@ export function scoreMock(run: MockRun): MockResult {
     const lastThree = fresh.slice(-3);
     const starved = lastThree.length === 3 && lastThree.every((a) => a.correct) && lastThree.some((a) => a.target !== undefined && a.level < a.target);
     const ceiling = fresh.length >= 3 && (est >= top - 0.5 || starved);
-    return { strand: d.strand, title: d.title, estimate: est, label: fresh.length ? 'Fresh questions' : 'Limited evidence', correct: mine.filter(a => a.correct).length, total: mine.length, ceiling, freshCorrect: fresh.filter(a => a.correct).length, freshTotal: fresh.length, repeated: mine.filter(a => a.repeated === true).length, untracked: mine.filter(a => a.repeated === undefined || (a.repeated === false && !isFreshEvidence(a))).length };
+    return { strand: d.strand, title: d.title, estimate: est, label: fresh.length ? 'Fresh questions' : 'Limited evidence', correct: mine.filter(a => a.correct).length, total: mine.length, ceiling, freshCorrect: fresh.filter(a => a.correct).length, freshTotal: fresh.length, repeated: mine.filter(a => a.repeated === true).length, untracked: mine.filter(a => a.repeated === undefined || (a.repeated === false && !isFreshEvidence(a))).length, hardestCorrect: Math.max(-1, ...mine.filter((a) => a.correct).map((a) => a.level)) };
   });
   const overall = domains.reduce((n, d) => n + d.estimate, 0) / domains.length;
   const tags = new Map<string, number>();
@@ -243,8 +249,13 @@ export function scoreMock(run: MockRun): MockResult {
     domains,
     misconceptions: [...tags.entries()].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count),
     practice,
+    ...(run.floor === undefined ? {} : { challenge: true }),
   };
 }
+
+/** Challenge mock: starts at Late Grade 1 and never asks below Early Grade 1. */
+export const CHALLENGE_START = 5;
+export const CHALLENGE_FLOOR = 3;
 
 /** Start the mock in the middle of the grade he works at (Mid Grade 1 for Grade 1). */
 export function mockStartLevel(state: AppState): number {
@@ -252,8 +263,8 @@ export function mockStartLevel(state: AppState): number {
   return GRADES.indexOf(grade) * 3 + 1;
 }
 
-export function newMockRun(subject: MockSubject, startLevel = 2, now = Date.now()): MockRun {
-  return { id: `mock-${subject}-${now}`, subject, startedAt: now, startLevel, answers: [] };
+export function newMockRun(subject: MockSubject, startLevel = 2, now = Date.now(), floor?: number): MockRun {
+  return { id: `mock-${subject}-${now}`, subject, startedAt: now, startLevel, ...(floor === undefined ? {} : { floor }), answers: [] };
 }
 
-export const mockTitle = (subject: MockSubject) => `Mock i-Ready · ${getSubject(subject).title}`;
+export const mockTitle = (subject: MockSubject, challenge = false) => `${challenge ? 'Challenge mock' : 'Mock i-Ready'} · ${getSubject(subject).title}`;

@@ -5,7 +5,7 @@ import type { CheckupAnswer, CheckupPlan, QuestStep } from './engine/planner';
 import { PLACEMENT_CAP, buildQuest, buildSkillSession, buildSkipChallenge, creditFromCheckup, nextCheckupItem, placementAnswer, placementNext, planCheckup, planWordCheckup, scoreCheckup, startPlacement } from './engine/planner';
 import type { PlacementRun } from './engine/planner';
 import type { MockRun, MockSubject } from './engine/mock';
-import { MOCK_BREAK_EVERY, mockTitle, mockTotal, mockStartLevel, newMockRun, nextMockStep, scoreMock } from './engine/mock';
+import { CHALLENGE_FLOOR, CHALLENGE_START, MOCK_BREAK_EVERY, mockTitle, mockTotal, mockStartLevel, newMockRun, nextMockStep, scoreMock } from './engine/mock';
 import type { AppState, Attempt, GameId, Mode } from './engine/progress';
 import { gameState, isSpacedRepeat, loadState, markIntroSeen, markKnown, recordAttempt, recordGame, saveState, skillState } from './engine/progress';
 import { itemFingerprint, wasExposed } from './engine/exposures';
@@ -142,11 +142,12 @@ export default function App() {
     setView({ name: 'play', mode: 'skip', title: `⚡ Skip ahead · ${queue[0].skill.kidTitle}`, color: subject.color, total: queue.length, first: queue[0] });
   };
 
-  const startMock = (subject: MockSubject) => {
+  const startMock = (subject: MockSubject, challenge = false) => {
     const saved = stateRef.current.mockRun;
-    const run: MockRun = saved && saved.subject === subject ? { ...saved, answers: [...saved.answers] } : newMockRun(subject, mockStartLevel(stateRef.current));
+    const resume = saved && saved.subject === subject && (saved.floor !== undefined) === challenge;
+    const run: MockRun = resume ? { ...saved, answers: [...saved.answers] } : challenge ? newMockRun(subject, CHALLENGE_START, Date.now(), CHALLENGE_FLOOR) : newMockRun(subject, mockStartLevel(stateRef.current));
     session.current = { queue: [], index: 0, mock: run, answers: [] };
-    if (!saved || saved.subject !== subject) update((s) => ({ ...s, mockRun: run }));
+    if (!resume) update((s) => ({ ...s, mockRun: run }));
     const first = nextMockStep(stateRef.current, run);
     if (!first) {
       // Every question was already answered before a pause: just score it.
@@ -155,7 +156,7 @@ export default function App() {
       setView({ name: 'parent' });
       return;
     }
-    setView({ name: 'play', mode: 'mock', title: mockTitle(subject), color: '#4f46e5', total: mockTotal(subject), first, startAt: run.answers.length + 1 });
+    setView({ name: 'play', mode: 'mock', title: mockTitle(subject, run.floor !== undefined), color: '#4f46e5', total: mockTotal(subject), first, startAt: run.answers.length + 1 });
   };
 
   const getNext = (): QuestStep | null => {

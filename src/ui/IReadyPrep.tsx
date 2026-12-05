@@ -2,7 +2,7 @@ import React from 'react';
 import { getSkill } from '../content';
 import { describeMisconception } from '../content/misconceptions';
 import type { MockResult, MockSubject } from '../engine/mock';
-import { mockTotal } from '../engine/mock';
+import { levelLabel, mockTotal } from '../engine/mock';
 import { isVisible } from '../engine/planner';
 import type { AppState } from '../engine/progress';
 
@@ -24,7 +24,7 @@ function Card({ title, children, right }: { title: string; children: React.React
   );
 }
 
-export function IReadyPrep({ state, setState, onStartMock }: { state: AppState; setState: (s: AppState) => void; onStartMock: (s: MockSubject) => void }) {
+export function IReadyPrep({ state, setState, onStartMock }: { state: AppState; setState: (s: AppState) => void; onStartMock: (s: MockSubject, challenge?: boolean) => void }) {
   const set = (patch: Partial<AppState['settings']>) => setState({ ...state, settings: { ...state.settings, ...patch } });
   const testDate = state.settings.iReadyDate ? new Date(`${state.settings.iReadyDate}T09:00:00`) : null;
   const daysLeft = testDate ? Math.ceil((testDate.getTime() - Date.now()) / DAY) : null;
@@ -74,10 +74,23 @@ export function IReadyPrep({ state, setState, onStartMock }: { state: AppState; 
         </p>
         <div className="flex flex-wrap gap-2">
           {(['math', 'reading'] as const).map((subject) => {
-            const resume = run && run.subject === subject;
+            const resume = run && run.subject === subject && run.floor === undefined;
             return (
               <button key={subject} onClick={() => onStartMock(subject)} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white">
                 {resume ? `▶ Resume ${subject === 'math' ? 'Math' : 'Reading'} (${run!.answers.length}/${mockTotal(subject)})` : `Start ${subject === 'math' ? 'Math' : 'Reading'} mock`}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mb-2 mt-4 text-sm text-slate-600">
+          <strong>⚡ Challenge mock:</strong> starts at Late Grade 1 and never goes below Grade 1, climbing into Grade 2. Use it when the regular mock is too easy, so the real test feels easier. Each run picks questions he has not seen.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {(['reading', 'math'] as const).map((subject) => {
+            const resume = run && run.subject === subject && run.floor !== undefined;
+            return (
+              <button key={subject} onClick={() => onStartMock(subject, true)} className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white">
+                {resume ? `▶ Resume ⚡ ${subject === 'math' ? 'Math' : 'Reading'} (${run!.answers.length}/${mockTotal(subject)})` : `⚡ Challenge ${subject === 'math' ? 'Math' : 'Reading'} (Grade 1–2)`}
               </button>
             );
           })}
@@ -123,9 +136,9 @@ export function IReadyPrep({ state, setState, onStartMock }: { state: AppState; 
 }
 
 function MockReport({ latest, history, pinned, onPin }: { latest: MockResult; history: MockResult[]; pinned: string[]; onPin: (id: string) => void }) {
-  return <Card title={`${latest.subject === 'math' ? '🔢 Math' : '📚 Reading'} mock · ${new Date(latest.ts).toLocaleDateString()}`}>
+  return <Card title={`${latest.challenge ? '⚡ Challenge ' : ''}${latest.subject === 'math' ? '🔢 Math' : '📚 Reading'} mock · ${new Date(latest.ts).toLocaleDateString()}`}>
     <p className="mb-3 text-sm text-slate-600">These results describe questions in this app, not an i-Ready score or a readiness prediction.</p>
-    <div className="flex flex-col gap-2">{latest.domains.map(d => <div key={d.strand} className="rounded-xl bg-slate-50 p-3 text-sm"><strong>{d.title}</strong><div>{d.freshTotal === undefined ? 'Question familiarity was not tracked for this result.' : `${d.freshCorrect}/${d.freshTotal} correct on fresh questions · ${d.repeated ?? 0} familiar or uncertain · ${d.untracked ?? 0} untracked`}</div></div>)}</div>
+    <div className="flex flex-col gap-2">{latest.domains.map(d => <div key={d.strand} className="rounded-xl bg-slate-50 p-3 text-sm"><strong>{d.title}</strong><div>{d.freshTotal === undefined ? 'Question familiarity was not tracked for this result.' : `${d.freshCorrect}/${d.freshTotal} correct on fresh questions · ${d.repeated ?? 0} familiar or uncertain · ${d.untracked ?? 0} untracked`}</div>{d.hardestCorrect !== undefined && <div className="text-slate-600">Hardest question answered correctly: <strong>{d.hardestCorrect < 0 ? 'none yet' : levelLabel(d.hardestCorrect)}</strong>{d.ceiling ? ' (the hardest this app has)' : ''}</div>}</div>)}</div>
     <p className="mt-2 text-xs text-slate-500">Familiar and untracked questions are not counted as fresh independent evidence.</p>
     {latest.misconceptions.length > 0 && <p className="mt-3 text-sm text-slate-700"><strong>Mistake patterns: </strong>{latest.misconceptions.slice(0, 4).map(m => describeMisconception(m.tag).title).join(' · ')}</p>}
     {latest.practice.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-700"><span className="font-semibold">Practise next:</span>{latest.practice.map(id => <button key={id} onClick={() => onPin(id)} disabled={pinned.includes(id)} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 disabled:bg-amber-50 disabled:text-amber-800">{pinned.includes(id) ? '📌' : '+ 📌'} {getSkill(id)?.title}</button>)}</div>}

@@ -25,7 +25,7 @@ interface Props {
   onStartCheckup: (subject: SubjectId) => void;
   onStartWordCheckup: () => void;
   onStartPlacement: (subject: SubjectId) => void;
-  onStartMock: (subject: MockSubject) => void;
+  onStartMock: (subject: MockSubject, challenge?: boolean) => void;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
